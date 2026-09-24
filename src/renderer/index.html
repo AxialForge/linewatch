@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
+  <title>Linewatch</title>
+  <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/png" href="favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0f1115">
+  <link rel="stylesheet" href="styles.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar"><button id="navToggle" aria-label="Menu">☰</button><span class="brand"><img class="logo-img" src="logo.svg" alt="">Linewatch</span><span class="grow"></span><button class="small" id="topSpeed">Speed test</button></header>
+    <div class="navshade" id="navShade"></div>
+    <nav class="sidebar">
+      <div class="brand"><img class="logo-img" src="logo.svg" alt="">Linewatch</div>
+      <div class="navgroup">Network</div>
+      <a href="#dashboard" data-view="dashboard"><i>◧</i>Dashboard</a>
+      <a href="#speed" data-view="speed"><i>⇅</i>Speed tests</a>
+      <a href="#internet" data-view="internet"><i>◉</i>Internet</a>
+      <a href="#clients" data-view="clients"><i>▤</i>Clients <span class="pill" id="newCount" hidden title="devices not marked as known"></span></a>
+      <a href="#devices" data-view="devices"><i>▦</i>Network gear <span class="pill bad" id="devCount" hidden></span></a>
+      <div class="navgroup">Logs</div>
+      <a href="#events" data-view="events"><i>≡</i>Events</a>
+      <a href="#syslog" data-view="syslog"><i>⌁</i>Syslog</a>
+      <a href="#nas" data-view="nas"><i>⇩</i>NAS &amp; exports <span class="pill bad" id="nasPill" hidden>!</span></a>
+      <div class="navgroup">App</div>
+      <a href="#system" data-view="system"><i>♥</i>System <span class="pill" id="sysPill" hidden></span></a>
+      <a href="#log" data-view="log"><i>≣</i>Log</a>
+      <a href="#security" data-view="security"><i>⛨</i>Security <span class="pill" id="secPill" hidden></span></a>
+      <a href="#settings" data-view="settings"><i>⚙</i>Settings <span class="pill bad" id="keyPill" hidden title="UniFi is not connected">!</span></a>
+      <a href="#about" data-view="about"><i>ⓘ</i>About <span class="pill accent" id="updatePill" hidden></span></a>
+      <div class="spacer"></div>
+      <div class="tiny muted" id="accountLine" style="padding:6px 10px"></div>
+      <div class="scanbox">
+        <div class="muted tiny" id="liveLine"><span class="dot" id="liveDot"></span> <span id="liveText">connecting…</span></div>
+        <div id="speedProgress" class="progress" hidden>
+          <div class="bar"><div id="speedBar" class="indeterminate"></div></div>
+          <div id="speedMsg" class="muted tiny"></div>
+        </div>
+      </div>
+      <div class="version muted tiny" id="versionLine"></div>
+    </nav>
+    <main id="view" class="view"></main>
+  </div>
+  <div id="toast" class="toast" hidden></div>
+  <div id="modal" class="modal" hidden><div class="modal-card" id="modalCard"></div></div>
+  <script src="bridge-shape.js"></script>
+  <script src="webbridge.js"></script>
+  <script src="qr.js"></script>
+  <script src="cards.js"></script>
+  <script src="speedclient.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
