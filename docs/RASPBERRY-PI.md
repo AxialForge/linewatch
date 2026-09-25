@@ -23,8 +23,19 @@ system user, data folder, port and NAS mount.
 ## Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AxialForge/linewatch/main/server/install.sh -o install.sh
-sudo bash install.sh --share=//192.168.1.204/Apocrypha_Main_Pool --folder=Backup_Pool/LineWatch_Backup
+curl -fsSL https://raw.githubusercontent.com/AxialForge/linewatch/main/server/install.sh -o linewatch-install.sh
+sudo bash linewatch-install.sh --share=//192.168.1.204/Apocrypha_Main_Pool --folder=Backup_Pool/LineWatch_Backup
+```
+
+Save it as `linewatch-install.sh`, not `install.sh`: MediaLedger's installer has the same file name
+and also accepts `--share=`. Run by mistake with Linewatch's share, it rewrites the `/mnt/media`
+line in `/etc/fstab` (the mount itself stays up until the next reboot). If that happens, put the
+line back and check it:
+
+```bash
+sudo sed -i 's#^//192.168.1.204/Apocrypha_Main_Pool /mnt/media #//192.168.1.204/Apocrypha_Media_Pool /mnt/media #' /etc/fstab
+sudo systemctl daemon-reload
+grep ' /mnt/media ' /etc/fstab
 ```
 
 That's this network's NAS location (`\\192.168.1.204\Apocrypha_Main_Pool\Backup_Pool\LineWatch_Backup`).

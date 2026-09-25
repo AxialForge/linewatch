@@ -36,9 +36,12 @@ targets you configure and the update check.
 ## Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/AxialForge/linewatch/main/server/install.sh -o install.sh
-sudo bash install.sh
+curl -fsSL https://raw.githubusercontent.com/AxialForge/linewatch/main/server/install.sh -o linewatch-install.sh
+sudo bash linewatch-install.sh
 ```
+
+Save it as `linewatch-install.sh`: MediaLedger's installer is also called `install.sh`, and running that
+one with Linewatch's `--share=` flag rewrites MediaLedger's NAS mount.
 
 Then open `http://<pi>:8081`. The full guide is in [docs/RASPBERRY-PI.md](docs/RASPBERRY-PI.md),
 including a Home Assistant sensor package.

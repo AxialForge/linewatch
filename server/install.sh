@@ -41,6 +41,8 @@ esac; done
 
 [[ $EUID -eq 0 ]] || { echo "Run with sudo."; exit 1; }
 say() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
+# Say which app this is: MediaLedger's installer has the same file name and flags, and its mount is /mnt/media.
+say "Linewatch installer (data $DATA_DIR, mount $MOUNT, port $PORT)"
 [[ -n "$DOMAIN" ]] && echo "$DOMAIN" > /etc/linewatch-domain
 [[ -f /etc/linewatch-port && -z "${LINEWATCH_PORT:-}" && $PORT_GIVEN -eq 0 ]] && PORT="$(cat /etc/linewatch-port)"
 echo "$PORT" > /etc/linewatch-port

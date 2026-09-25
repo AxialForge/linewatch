@@ -188,6 +188,12 @@ merges it with the UniFi log, client, device, internet and speed events for the 
 - **DNS checks fail on the dev PC when NordVPN is on.** Its DNS bypasses the LAN, so lookups through
   192.168.1.1 (and even 1.1.1.1) time out from this PC. That is the VPN, not the code; on the Pi they
   work. `changes.test.js` covers the DNS module with an injected fake resolver.
+- **Two installers called `install.sh`.** MediaLedger's and Linewatch's have the same file name and
+  both take `--share=`. On 2026-09-25 the owner ran the MediaLedger copy left in `~` on the Pi with
+  Linewatch's share, and it rewrote the `/mnt/media` fstab line to the backup pool (the mount stayed
+  up only because `umount` was refused while MediaLedger used it). The docs now download the
+  Linewatch installer as `linewatch-install.sh`, and the installer announces itself first thing.
+  The underlying MediaLedger bug (fstab rewritten before the mount is proven) is MediaLedger's to fix.
 - **An unmounted CIFS folder is just a folder.** `/mnt/linewatch` exists whether or not the share
   is mounted, so `nasCheck` compares `st.dev` with `/`. `nas.allowLocal` exists for testing only.
 - **Back up with `VACUUM INTO`, locally first.** Copying a WAL database file while the service
