@@ -21,6 +21,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const { createService } = require('../main/service');
+const { SETS, csv } = require('../main/nas');
 const { createSecurity } = require('./security');
 const pkg = require('../../package.json');
 
@@ -57,7 +58,7 @@ const svc = createService({ dataDir, log, send });
 // Guest (no account, only when guest access is on): the dashboard and the browser speed test.
 const GUEST = new Set(['app:info', 'security:me', 'data:dashboard', 'data:series', 'live:status', 'prefs:get', 'speed:list', 'speed:record']);
 // Standard: every page read-only, plus their own password and card preferences.
-const STANDARD = new Set([...GUEST, 'clients:list', 'clients:get', 'devices:list', 'devices:events', 'events:list', 'events:categories', 'syslog:list', 'nas:status', 'nas:exports', 'speed:tools', 'settings:get', 'sys:stats', 'db:stats', 'security:changePassword', 'prefs:set']);
+const STANDARD = new Set([...GUEST, 'clients:list', 'clients:get', 'devices:list', 'devices:events', 'devices:detail', 'events:list', 'events:categories', 'changes:list', 'changes:counts', 'config:status', 'config:changes', 'config:objects', 'config:object', 'addresses:list', 'addresses:history', 'addresses:wan', 'probes:summary', 'probes:series', 'dns:summary', 'dns:series', 'dns:info', 'traffic:top', 'traffic:site', 'traffic:client', 'traffic:summary', 'syslog:list', 'nas:status', 'nas:exports', 'speed:tools', 'settings:get', 'sys:stats', 'db:stats', 'security:changePassword', 'prefs:set']);
 // Admins: everything. These also need the password again within the last 5 minutes.
 const SENSITIVE = new Set(['security:tlsEnable', 'status:rotate', 'security:changePassword', 'security:totpSetup', 'security:totpEnable', 'security:totpDisable', 'security:setOptions', 'security:revokeOthers', 'security:addUser', 'security:setRole', 'security:resetPassword', 'security:deleteUser', 'settings:replace']);
 const allowed = (role, ch) => role === 'admin' || (role === 'standard' ? STANDARD.has(ch) : GUEST.has(ch));
@@ -92,8 +93,8 @@ const webHandlers = new Map([
   ['settings:get', (ctx) => redactSettings(svc.settings.get())],
   ['settings:set', (ctx, patch) => redactSettings(svc.handlers.get('settings:set')(keepSecrets(patch)))],
   ['settings:replace', (ctx, next) => redactSettings(svc.handlers.get('settings:replace')(keepSecrets(next)))],
-  // Guests see the dashboard without client names, addresses or the event list.
-  ['data:dashboard', (ctx) => { const d = svc.handlers.get('data:dashboard')(); return ctx.role !== 'guest' ? d : { ...d, recent: [], topTalkers: [], health: d.health ? { ...d.health, wan_ip: null } : null, last: d.last ? { ...d.last, wan_ip: null } : null }; }],
+  // Guests see the dashboard without client names, addresses, probe targets or the event lists.
+  ['data:dashboard', (ctx) => { const d = svc.handlers.get('data:dashboard')(); return ctx.role !== 'guest' ? d : { ...d, recent: [], recentChanges: [], topTalkers: [], health: d.health ? { ...d.health, wan_ip: null, wan_gateway: null, leases: [] } : null, last: d.last ? { ...d.last, wan_ip: null } : null, probes: d.probes.map(p => ({ name: p.name, status: p.status, availability24h: p.availability24h, avg24h: p.avg24h, last: p.last ? { ok: p.last.ok, rtt_ms: p.last.rtt_ms, loss_pct: p.last.loss_pct } : null })), dns: { ...d.dns, resolvers: d.dns.resolvers.map(r => ({ name: r.name, down: r.down, fails24h: r.fails24h, avg24h: r.avg24h })) }, usage: { ...d.usage, topToday: [] }, ports: { ...d.ports, downList: [] }, radios: [] }; }],
   ['speed:list', (ctx, opts) => { const r = svc.handlers.get('speed:list')(opts); return ctx.role !== 'guest' ? r : r.map(x => ({ ...x, client: null })); }],
   ['unifi:test', (ctx, cand) => svc.handlers.get('unifi:test')(cand && cand.apiKey === '••••' ? { ...cand, apiKey: svc.settings.get().unifi.apiKey } : cand)],
   ['speed:record', (ctx, result) => svc.speed.recordBrowser(result || {}, `${ctx.ip}${ctx.session ? ' · ' + ctx.session.user : ' · guest'} · ${uaShort(ctx.req.headers['user-agent'])}`)],
@@ -258,6 +259,23 @@ async function handle(req, res) {
       if (!tls || !sec.sessionOf(req.headers.cookie)) { res.writeHead(404); return res.end('not found'); }
       res.writeHead(200, { 'content-type': 'application/x-x509-ca-cert', 'content-disposition': 'attachment; filename="linewatch-cert.crt"', 'cache-control': 'no-store' });
       return fs.createReadStream(path.join(tlsDir, 'cert.pem')).pipe(res);
+    }
+    // Direct CSV download of one data set for a date range (any signed-in session):
+    //   /csv/<set>?from=YYYY-MM-DD&to=YYYY-MM-DD   (sets: the keys of nas.SETS, plus syslog)
+    if (url.pathname.startsWith('/csv/')) {
+      const session = sec.sessionOf(req.headers.cookie);
+      if (!session) return json(res, 401, { ok: false, reason: 'login', error: 'sign in required' });
+      const key = decodeURIComponent(url.pathname.slice(5)).replace(/\.csv$/, '');
+      const set = SETS[key];
+      if (!set && key !== 'syslog') return json(res, 404, { ok: false, error: 'unknown data set' });
+      const day = (s, dflt) => { const t = Date.parse(String(s || '') + 'T00:00:00'); return isNaN(t) ? dflt : t; };
+      const to = day(url.searchParams.get('to'), Date.now()) + 86400000, from = Math.max(day(url.searchParams.get('from'), to - 8 * 86400000), to - 366 * 86400000);
+      const body = key === 'syslog'
+        ? svc.db.all('SELECT * FROM syslog WHERE ts >= ? AND ts < ? ORDER BY ts', from, to).map(r => `${new Date(r.ts).toISOString()} ${r.host || '-'} ${r.app || '-'}: ${r.msg}`).join('\n')
+        : csv(set.rows(svc.db, from, to), set.cols);
+      const name = `linewatch-${key}-${new Date(from).toISOString().slice(0, 10)}-to-${new Date(to - 1).toISOString().slice(0, 10)}.${key === 'syslog' ? 'txt' : 'csv'}`;
+      res.writeHead(200, { 'content-type': key === 'syslog' ? 'text/plain; charset=utf-8' : 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${name}"`, 'cache-control': 'no-store' });
+      return res.end(body);
     }
     // Export downloads (admin or standard session): /exports/<file.zip> from <data>/exports.
     if (url.pathname.startsWith('/exports/')) {

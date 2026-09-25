@@ -1,8 +1,8 @@
 {
   "name": "linewatch",
   "productName": "Linewatch",
-  "version": "0.1.0",
-  "description": "Self-hosted network logger for a UniFi home network: UDM Pro health, clients, events and syslog, gigabit speed tests, nightly NAS copies. Runs on a Raspberry Pi next to MediaLedger.",
+  "version": "0.2.0",
+  "description": "Self-hosted network logger for a UniFi home network: UDM Pro health, clients, addresses, switch ports, Wi-Fi radios, configuration changes, latency and DNS probes, data usage, events and syslog, gigabit speed tests, nightly NAS copies, an editable dashboard. Runs on a Raspberry Pi next to MediaLedger.",
   "main": "src/server/server.js",
   "author": "AxialForge",
   "license": "MIT",
@@ -11,7 +11,7 @@
   "scripts": {
     "start": "node src/server/server.js",
     "dev": "node src/server/server.js --data=.devdata --port=8081",
-    "test": "node test/core.test.js && node test/service.test.js && node test/security.test.js && node test/qr.test.js",
+    "test": "node test/core.test.js && node test/changes.test.js && node test/service.test.js && node test/security.test.js && node test/qr.test.js",
     "pack:server": "node tools/pack-server.js",
     "icons": "node tools/make-icon.js"
   },

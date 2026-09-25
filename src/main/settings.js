@@ -15,7 +15,30 @@ const DEFAULTS = {
   retention: {
     samplesDays: 30,             // raw poll samples; hourly rollups are kept forever
     syslogDays: 30,              // syslog lines in the database (the NAS copy is kept forever)
+    probesDays: 90,              // ping / TCP / HTTP and DNS probe results (the change log they produce is kept forever)
   },
+  probes: {                      // see probes.js: reachability and latency from the Pi, independent of UniFi
+    enabled: true,
+    everySeconds: 60,
+    count: 5,                    // pings per round
+    targets: [                   // kind: icmp (ping) | tcp (connect to port) | http (GET, any answer counts)
+      { name: 'Gateway', host: '192.168.1.1', kind: 'icmp' },
+      { name: 'Cloudflare DNS', host: '1.1.1.1', kind: 'icmp' },
+      { name: 'Google DNS', host: '8.8.8.8', kind: 'icmp' },
+    ],
+    rttWarnMs: 100,              // a round slower than this is marked slow
+    lossWarnPct: 20,             // a round losing more than this is marked lossy
+  },
+  dns: {                         // see dnsprobe.js: resolves names through each resolver and logs answer changes
+    enabled: true,
+    everyMinutes: 5,
+    resolvers: [{ name: 'Gateway', ip: '192.168.1.1' }, { name: 'Cloudflare', ip: '1.1.1.1' }],
+    names: ['google.com', 'github.com', 'ui.com'],
+    includeStatic: true,         // also resolve the console's own static DNS records through the gateway and check the answer
+    slowMs: 500,
+  },
+  config: { enabled: true, everyMinutes: 5 },   // see config.js: snapshots of the console's configuration, diffed into the change log
+  traffic: { importHourly: true },              // see traffic.js: copy UniFi's per-client and per-site hourly byte counts
   speed: {
     gateway: { enabled: true, importHistory: true, everyHours: 0 },   // the UDM Pro's own test: the only one that can see the full WAN. 0 = rely on UniFi's own daily schedule
     pi: { enabled: true, everyHours: 6, binary: '', server: '' },     // librespeed-cli on the Pi; empty binary = look in PATH and /opt/linewatch-tools
@@ -35,7 +58,7 @@ const DEFAULTS = {
   notify: {                       // see notify.js: a JSON webhook (Home Assistant, ntfy, Discord…) and/or plain e-mail
     webhookUrl: '',
     email: { enabled: false, host: '', port: 587, secure: false, user: '', pass: '', from: '', to: '' },
-    events: { newDevice: true, wanDown: true, slowSpeed: true, nasFailed: true, threat: false, dailySummary: false },
+    events: { newDevice: true, wanDown: true, slowSpeed: true, nasFailed: true, threat: false, dailySummary: false, configChange: true, probeDown: true, dnsFail: false, portChange: false },
     dailyTime: '08:00',
   },
   githubToken: '',

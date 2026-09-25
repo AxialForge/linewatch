@@ -69,6 +69,89 @@ This installs the latest verified release and restarts the service. Your data in
 A gigabit test saturates the Pi's network port. Under Settings → Speed tests, set quiet hours that
 cover MediaLedger's nightly scan.
 
+## What Linewatch watches without any setup
+
+Once the API key is in, everything below runs on its own:
+
+- **Changes.** Every five minutes the console's configuration is read and compared with the last
+  copy. Anything that changed (a firewall policy, a port forward, a DNS record, a fixed address, a
+  Wi-Fi setting, a device's port profile, the console version) shows on the Changes page with the
+  fields that changed, and in the nightly `changes.csv` and `config.csv`.
+- **Addresses.** Which device has which address, who had it before, how full each DHCP pool is.
+- **Latency & DNS.** A ping to the gateway, 1.1.1.1 and 8.8.8.8 every minute, and DNS lookups
+  through the gateway and Cloudflare every five minutes. Add your own targets under Settings →
+  Latency probes: the NAS on TCP 445, Home Assistant on HTTP 8123, or `$isp` for the ISP's first hop.
+  The installer adds the NAS share host as a TCP target.
+- **Data usage.** UniFi's hourly counters per client and for the whole site, copied every hour.
+- **Ports and radios.** Every switch port and access-point radio, with link, speed, error and
+  channel changes logged.
+
+`ping` needs no special rights: the installer sets `net.ipv4.ping_group_range` so the unprivileged
+service user can send ICMP.
+
+## Downloading data
+
+Any signed-in account can download a data set as CSV for a date range:
+
+```
+http://<pi>:8081/csv/<set>?from=2026-09-01&to=2026-09-30
+```
+
+Sets: `events`, `clients`, `devices`, `internet`, `speedtests`, `throughput`, `changes`, `config`,
+`probes`, `dns`, `addresses`, `traffic`, `usage`, and `syslog` (a text file). The NAS, Addresses,
+Data usage and Changes pages link to the same route.
+
+## Home Assistant
+
+Settings → Home Assistant shows a read-only status URL with a key. It answers JSON such as:
+
+```json
+{ "wan_up": 1, "download_mbps": 12.3, "upload_mbps": 1.1, "latency_ms": 13, "clients_online": 51,
+  "probes": [ { "name": "Gateway", "ok": true, "rtt_ms": 0.5, "loss_pct": 0, "availability_24h": 100 } ],
+  "probes_down": 0, "dns_failing": 0, "changes_24h": 2, "config_changes_24h": 0,
+  "usage_today_gb": { "down": 12.4, "up": 2.3 }, "usage_month_gb": { "down": 513, "up": 29.8 },
+  "ports_down": 46, "nas_ok": true, "last_speedtest": { "down": 903, "up": 969, "ping": 13 } }
+```
+
+A package for `configuration.yaml` (replace the address and key):
+
+```yaml
+rest:
+  - resource: "http://192.168.1.203:8081/api/status?key=YOUR_KEY"
+    scan_interval: 60
+    sensor:
+      - name: "Linewatch internet"
+        value_template: "{{ 'up' if value_json.wan_up else 'down' }}"
+      - name: "Linewatch download"
+        unit_of_measurement: "Mbit/s"
+        value_template: "{{ value_json.download_mbps }}"
+      - name: "Linewatch upload"
+        unit_of_measurement: "Mbit/s"
+        value_template: "{{ value_json.upload_mbps }}"
+      - name: "Linewatch latency"
+        unit_of_measurement: "ms"
+        value_template: "{{ value_json.latency_ms }}"
+      - name: "Linewatch clients online"
+        value_template: "{{ value_json.clients_online }}"
+      - name: "Linewatch probes down"
+        value_template: "{{ value_json.probes_down }}"
+      - name: "Linewatch changes today"
+        value_template: "{{ value_json.changes_24h }}"
+      - name: "Linewatch data today"
+        unit_of_measurement: "GB"
+        value_template: "{{ value_json.usage_today_gb.down }}"
+      - name: "Linewatch last speed test"
+        unit_of_measurement: "Mbit/s"
+        value_template: "{{ value_json.last_speedtest.down if value_json.last_speedtest else none }}"
+    binary_sensor:
+      - name: "Linewatch NAS"
+        value_template: "{{ value_json.nas_ok }}"
+```
+
+Notifications (new device, outage, configuration change, probe down, port problem, DNS failure,
+daily summary) can also be sent to a Home Assistant webhook: Settings → Notifications → Webhook URL
+`http://homeassistant.local:8123/api/webhook/linewatch`, then an automation with the webhook trigger.
+
 ## Syslog (optional)
 
 In **Settings → Syslog**, turn on the receiver (UDP 5514). Then, in UniFi Network, open
@@ -107,3 +190,8 @@ sudo systemctl start linewatch
 - **Pi test says librespeed-cli is not installed.** Run the installer again. It fetches the tool
   from librespeed's GitHub releases.
 - **Forgot the password.** Run `sudo linewatch --set-password`.
+- **Every probe says "no reply" but the network is fine.** The service user cannot send ICMP.
+  Check `sysctl net.ipv4.ping_group_range` (it should read `0 2147483647`) and re-run the installer,
+  which writes `/etc/sysctl.d/90-linewatch.conf`.
+- **The Changes page is empty.** The first read of each collection is a silent baseline; changes
+  appear from the second read on (five minutes later). "Check now" on the page forces a read.

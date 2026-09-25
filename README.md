@@ -6,17 +6,22 @@ A self-hosted network logger for a UniFi home network. It runs on a Raspberry Pi
 
 Linewatch polls a UDM Pro's local API every 30 seconds and keeps a record of:
 
-- internet health: up/down, throughput, latency and outages
-- every client that joins, leaves or shows up for the first time
-- the network gear
+- internet health: up/down, throughput, latency, outages, the public address and the ISP gateway
+- every client that joins, leaves, moves between access points or shows up for the first time
+- every address a device has used, DHCP pool usage, fixed addresses and lease expiry
+- the network gear, every switch port (link, speed, PoE, errors) and every Wi-Fi radio (channel, width, utilisation)
+- **every configuration change on the console**: networks, Wi-Fi, firewall zones and policies, port forwards, routes, traffic rules, DNS records, fixed addresses, site and device settings, with the fields that changed
+- latency and reachability from the Pi itself (ping, TCP, HTTP) and DNS lookups through each resolver, with the console's static records checked against their answers
+- data usage per day and per client, copied from the console's own counters and kept forever
 - the console's own system log
 
 It also runs speed tests from four places (the UDM Pro, the Pi, any browser, and iperf3) so a
-gigabit line can actually be measured, and it writes everything to the NAS every night.
+gigabit line can actually be measured, writes everything to the NAS every night, and offers CSV
+downloads of any data set for any date range. The dashboard is a grid of cards you arrange yourself.
 
 It isn't a replacement for the UniFi app. It never changes anything on the console, and
-it doesn't talk to Ubiquiti's cloud. The only outside connections are the speed tests
-and the update check.
+it doesn't talk to Ubiquiti's cloud. The only outside connections are the speed tests, the probe
+targets you configure and the update check.
 
 ## Requirements
 
@@ -35,7 +40,8 @@ curl -fsSL https://raw.githubusercontent.com/AxialForge/linewatch/main/server/in
 sudo bash install.sh
 ```
 
-Then open `http://<pi>:8081`. The full guide is in [docs/RASPBERRY-PI.md](docs/RASPBERRY-PI.md).
+Then open `http://<pi>:8081`. The full guide is in [docs/RASPBERRY-PI.md](docs/RASPBERRY-PI.md),
+including a Home Assistant sensor package.
 
 ## Run from source
 

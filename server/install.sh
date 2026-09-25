@@ -79,8 +79,12 @@ if ! command -v node >/dev/null || [[ "$(node -v | cut -d. -f1)" != "v22" ]]; th
 fi
 # iperf3's package offers to start its own daemon on 5201; Linewatch runs the server itself, so say no.
 echo "iperf3 iperf3/start_daemon boolean false" | debconf-set-selections
-DEBIAN_FRONTEND=noninteractive apt-get install -y cifs-utils curl openssl iperf3 >/dev/null
+DEBIAN_FRONTEND=noninteractive apt-get install -y cifs-utils curl openssl iperf3 iputils-ping >/dev/null
 echo "node $(node -v), $(iperf3 --version | head -1 | cut -d' ' -f1-2)"
+# The latency probes use `ping` from an unprivileged service with NoNewPrivileges, so file capabilities do
+# not apply; iputils falls back to ICMP datagram sockets, which need the service user's group in this range.
+echo "net.ipv4.ping_group_range = 0 2147483647" > /etc/sysctl.d/90-linewatch.conf
+sysctl -q -p /etc/sysctl.d/90-linewatch.conf || true
 
 say "librespeed-cli (Pi speed test)"
 case "$(uname -m)" in aarch64|arm64) LS_ARCH=arm64;; armv7l) LS_ARCH=armv7;; x86_64) LS_ARCH=amd64;; *) LS_ARCH="";; esac
@@ -126,7 +130,13 @@ sudo -u "$SVC_USER" mkdir -p "$MOUNT/$FOLDER" && sudo -u "$SVC_USER" touch "$MOU
 # Tell Linewatch where to write (merged into settings.json; nothing else in it changes).
 sudo -u "$SVC_USER" node -e "
 const fs=require('fs');const f='$DATA_DIR/settings.json';let s={};try{s=JSON.parse(fs.readFileSync(f,'utf8'))}catch{}
-s.nas=Object.assign({},s.nas,{dir:'$MOUNT/$FOLDER'});fs.writeFileSync(f,JSON.stringify(s,null,2),{mode:0o600});"
+s.nas=Object.assign({},s.nas,{dir:'$MOUNT/$FOLDER'});
+// Probe the NAS (SMB port) from the Latency page unless a target for it already exists.
+const host='$SHARE'.replace(/^\/\//,'').split('/')[0];
+if(host){s.probes=s.probes||{};const t=Array.isArray(s.probes.targets)?s.probes.targets:null;
+if(t&&!t.some(x=>x&&x.host===host)){t.push({name:'NAS',host,kind:'tcp',port:445});}
+else if(!t){s.probes.targets=[{name:'Gateway',host:'192.168.1.1',kind:'icmp'},{name:'ISP gateway',host:'\$isp',kind:'icmp'},{name:'Cloudflare DNS',host:'1.1.1.1',kind:'icmp'},{name:'Google DNS',host:'8.8.8.8',kind:'icmp'},{name:'NAS',host,kind:'tcp',port:445}];}}
+fs.writeFileSync(f,JSON.stringify(s,null,2),{mode:0o600});"
 
 # ---- commands, service, timers ------------------------------------------------------------------
 say "Commands and service"

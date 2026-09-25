@@ -106,6 +106,31 @@
     return '<div class="card chart" ' + (opts.id ? 'data-card="' + esc(opts.id) + '"' : '') + '><h3>' + esc(title) + (opts.right || '') + '</h3>' + legend + body + '</div>';
   }
 
+  // ---- columns: vertical stacked bars, one per label (daily usage, per-day counts).
+  // points: [{ x: label, values: [v0, v1…], tip? }], opts: { sets: [{ name, color }], fmt, note, empty, right, id, height }
+  function columns(points, title, opts = {}) {
+    const fmt = opts.fmt || fmtN;
+    const sets = opts.sets || [{ name: '', color: 'var(--accent)' }];
+    const W = 600, H = opts.height || 150, pad = 2;
+    const pts = (points || []).filter(p => p && Array.isArray(p.values));
+    const totals = pts.map(p => p.values.reduce((a, v) => a + (v || 0), 0));
+    const max = Math.max(0, ...totals);
+    let body;
+    if (!pts.length || !max) body = '<div class="empty">' + esc(opts.empty || 'No data yet') + '</div>';
+    else {
+      const n = pts.length, slot = (W - 2 * pad) / n, bw = Math.max(1, slot * 0.72);
+      const cols = pts.map((p, i) => {
+        let y = H - pad; const x = pad + i * slot + (slot - bw) / 2;
+        const parts = p.values.map((v, j) => { const h = (v || 0) / max * (H - 2 * pad); y -= h; return '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" fill="' + (sets[j] ? sets[j].color : 'var(--accent)') + '"/>'; }).join('');
+        const tip = p.tip || (p.x + ': ' + p.values.map((v, j) => (sets[j] && sets[j].name ? sets[j].name + ' ' : '') + fmt(v || 0)).join(' · '));
+        return '<g data-tip="' + esc(tip) + '"><rect x="' + (pad + i * slot).toFixed(1) + '" y="0" width="' + slot.toFixed(1) + '" height="' + H + '" fill="transparent"/>' + parts + '</g>';
+      }).join('');
+      body = '<div class="series"><span class="ymax">' + esc(fmt(max)) + '</span><svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" style="height:' + H + 'px"><line x1="0" x2="' + W + '" y1="' + H / 2 + '" y2="' + H / 2 + '" stroke="var(--line)" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>' + cols + '</svg><div class="xaxis"><span>' + esc(pts[0].x) + '</span><span>' + esc(pts[Math.floor(n / 2)].x) + '</span><span>' + esc(pts[n - 1].x) + '</span></div></div>';
+    }
+    const legend = '<div class="legend">' + sets.filter(s => s.name).map(s => '<span><i style="background:' + s.color + '"></i>' + esc(s.name) + '</span>').join('') + (opts.note ? '<span class="muted" style="margin-left:auto">' + esc(opts.note) + '</span>' : '') + '</div>';
+    return '<div class="card chart" ' + (opts.id ? 'data-card="' + esc(opts.id) + '"' : '') + '><h3>' + esc(title) + (opts.right || '') + '</h3>' + legend + body + '</div>';
+  }
+
   // ---- tooltip: one floating element for every [data-tip]
   let tipEl = null;
   function ensureTip() { if (!tipEl) { tipEl = document.createElement('div'); tipEl.className = 'tooltip'; tipEl.hidden = true; document.body.append(tipEl); } return tipEl; }
@@ -114,5 +139,5 @@
   document.addEventListener('mouseout', e => { const t = e.target.closest && e.target.closest('[data-tip]'); if (t && tipEl) tipEl.hidden = true; });
   document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-href]'); if (t) location.hash = t.dataset.href; });
 
-  window.Cards = { number, bars, donut, trend, series, colorFor, listHash };
+  window.Cards = { number, bars, donut, trend, series, columns, colorFor, listHash };
 })();

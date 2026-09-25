@@ -144,7 +144,146 @@ CREATE TABLE IF NOT EXISTS kv (
 `;
 
 // Append-only. Each entry: { version, name, sql }.
-const MIGRATIONS = [];
+const MIGRATIONS = [
+  { version: 1, name: 'change log, configuration snapshots, addresses, probes, DNS, ports, radios, traffic', sql: `
+CREATE TABLE IF NOT EXISTS change_log (
+  id        INTEGER PRIMARY KEY,
+  ts        INTEGER NOT NULL,
+  source    TEXT NOT NULL,             -- config | port | wifi | probe | dns | console
+  kind      TEXT NOT NULL,             -- added | removed | changed | down | up | slow | loss | errors | channel | answer | mismatch | update | restart
+  severity  TEXT,                      -- LOW | MEDIUM | HIGH
+  title     TEXT,
+  message   TEXT,
+  ref       TEXT,                      -- what it is about: collection/id, device:port, target, resolver/name
+  detail    TEXT                       -- JSON
+);
+CREATE INDEX IF NOT EXISTS change_log_ts ON change_log(ts);
+CREATE INDEX IF NOT EXISTS change_log_source ON change_log(source, ts);
+CREATE TABLE IF NOT EXISTS config_objects (
+  collection  TEXT NOT NULL,
+  id          TEXT NOT NULL,
+  name        TEXT,
+  hash        TEXT,
+  json        TEXT,                    -- normalised object (secrets and volatile fields removed)
+  first_seen  INTEGER,
+  last_seen   INTEGER,
+  removed_at  INTEGER,
+  PRIMARY KEY(collection, id)
+);
+CREATE TABLE IF NOT EXISTS config_changes (
+  id          INTEGER PRIMARY KEY,
+  ts          INTEGER NOT NULL,
+  collection  TEXT NOT NULL,
+  object_id   TEXT NOT NULL,
+  name        TEXT,
+  kind        TEXT NOT NULL,           -- added | removed | changed
+  summary     TEXT,
+  diff        TEXT                     -- JSON [{ key, from, to }]
+);
+CREATE INDEX IF NOT EXISTS config_changes_ts ON config_changes(ts);
+CREATE TABLE IF NOT EXISTS addresses (
+  mac         TEXT NOT NULL,
+  ip          TEXT NOT NULL,
+  first_seen  INTEGER,
+  last_seen   INTEGER,
+  PRIMARY KEY(mac, ip)
+);
+CREATE INDEX IF NOT EXISTS addresses_ip ON addresses(ip);
+CREATE TABLE IF NOT EXISTS probes (
+  id        INTEGER PRIMARY KEY,
+  ts        INTEGER NOT NULL,
+  target    TEXT NOT NULL,             -- the target's host
+  kind      TEXT,
+  ok        INTEGER,
+  rtt_ms    REAL,
+  rtt_min   REAL,
+  rtt_max   REAL,
+  jitter_ms REAL,
+  loss_pct  REAL,
+  error     TEXT
+);
+CREATE INDEX IF NOT EXISTS probes_target_ts ON probes(target, ts);
+CREATE INDEX IF NOT EXISTS probes_ts ON probes(ts);
+CREATE TABLE IF NOT EXISTS dns_probes (
+  id        INTEGER PRIMARY KEY,
+  ts        INTEGER NOT NULL,
+  resolver  TEXT NOT NULL,
+  name      TEXT NOT NULL,
+  ok        INTEGER,
+  ms        REAL,
+  answers   TEXT,                      -- sorted, comma-separated
+  error     TEXT
+);
+CREATE INDEX IF NOT EXISTS dns_probes_ts ON dns_probes(ts);
+CREATE TABLE IF NOT EXISTS ports (
+  device_mac  TEXT NOT NULL,
+  port_idx    INTEGER NOT NULL,
+  name        TEXT,
+  up          INTEGER,
+  enabled     INTEGER,
+  speed       INTEGER,
+  full_duplex INTEGER,
+  is_uplink   INTEGER,
+  poe_enable  INTEGER,
+  poe_power   REAL,
+  rx_bytes    INTEGER,
+  tx_bytes    INTEGER,
+  rx_errors   INTEGER,
+  tx_errors   INTEGER,
+  rx_dropped  INTEGER,
+  link_down_count INTEGER,
+  mac_count   INTEGER,
+  media       TEXT,
+  last_seen   INTEGER,
+  PRIMARY KEY(device_mac, port_idx)
+);
+CREATE TABLE IF NOT EXISTS radios (
+  device_mac   TEXT NOT NULL,
+  radio        TEXT NOT NULL,
+  name         TEXT,
+  channel      INTEGER,
+  width        INTEGER,
+  tx_power     INTEGER,
+  util         REAL,
+  clients      INTEGER,
+  satisfaction INTEGER,
+  last_seen    INTEGER,
+  PRIMARY KEY(device_mac, radio)
+);
+CREATE TABLE IF NOT EXISTS client_hours (
+  mac       TEXT NOT NULL,
+  hour      INTEGER NOT NULL,
+  rx_bytes  REAL,
+  tx_bytes  REAL,
+  PRIMARY KEY(mac, hour)
+);
+CREATE INDEX IF NOT EXISTS client_hours_hour ON client_hours(hour);
+CREATE TABLE IF NOT EXISTS client_days (
+  mac       TEXT NOT NULL,
+  day       INTEGER NOT NULL,
+  rx_bytes  REAL,
+  tx_bytes  REAL,
+  PRIMARY KEY(mac, day)
+);
+CREATE INDEX IF NOT EXISTS client_days_day ON client_days(day);
+CREATE TABLE IF NOT EXISTS site_hours (
+  hour       INTEGER PRIMARY KEY,
+  wan_rx     REAL,
+  wan_tx     REAL,
+  wlan_bytes REAL,
+  clients    INTEGER,
+  wired      INTEGER,
+  wireless   INTEGER
+);
+ALTER TABLE clients ADD COLUMN ap_mac TEXT;
+ALTER TABLE clients ADD COLUMN sw_port INTEGER;
+ALTER TABLE clients ADD COLUMN signal INTEGER;
+ALTER TABLE clients ADD COLUMN essid TEXT;
+ALTER TABLE clients ADD COLUMN fixed_ip INTEGER;
+ALTER TABLE clients ADD COLUMN lease_end INTEGER;
+ALTER TABLE clients ADD COLUMN os_name TEXT;
+` },
+];
 
 class Db {
   constructor(file, { log } = {}) {
@@ -199,7 +338,13 @@ class Db {
   stats() {
     const st = fs.statSync(this.file);
     const n = (t) => this.get(`SELECT COUNT(*) n FROM ${t}`).n;
-    return { file: this.file, size: st.size, version: this.userVersion, samples: n('samples'), clients: n('clients'), events: n('events'), speedtests: n('speedtests'), syslog: n('syslog') };
+    return { file: this.file, size: st.size, version: this.userVersion, samples: n('samples'), clients: n('clients'), events: n('events'), speedtests: n('speedtests'), syslog: n('syslog'), changes: n('change_log'), probes: n('probes'), configObjects: n('config_objects') };
+  }
+
+  /** One row in the change log (what Linewatch noticed: configuration, ports, Wi-Fi, probes, DNS, the console). */
+  logChange({ ts = Date.now(), source, kind, severity = 'LOW', title, message = null, ref = null, detail = null }) {
+    return this.run('INSERT INTO change_log(ts, source, kind, severity, title, message, ref, detail) VALUES(?,?,?,?,?,?,?,?)',
+      ts, source, kind, severity, title, message, ref, detail == null ? null : JSON.stringify(detail)).lastInsertRowid;
   }
 
   kvGet(k, dflt = null) { const r = this.get('SELECT v FROM kv WHERE k=?', k); return r ? JSON.parse(r.v) : dflt; }
