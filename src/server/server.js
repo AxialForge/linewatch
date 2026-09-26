@@ -100,10 +100,11 @@ const webHandlers = new Map([
   ['speed:record', (ctx, result) => svc.speed.recordBrowser(result || {}, `${ctx.ip}${ctx.session ? ' · ' + ctx.session.user : ' · guest'} · ${uaShort(ctx.req.headers['user-agent'])}`)],
   // security
   ['security:me', (ctx) => ({ available: true, guest: ctx.role === 'guest', username: ctx.session ? ctx.session.user : null, role: ctx.role, guestEnabled: sec.guestEnabled(), hasUsers: sec.hasPassword() })],
-  ['security:status', (ctx) => sec.status(ctx.session, { available: true, https: !!tls, port, bindHost, dataDir, checks: posture(), opensslAvailable: hasOpenssl() })],
+  ['security:status', (ctx) => sec.status(ctx.session, { available: true, https: !!tls, proxy: proxied(ctx.req), proxyHttps: proxied(ctx.req) && requestProto(ctx.req) === 'https', port, bindHost, dataDir, checks: posture(ctx.req), opensslAvailable: hasOpenssl() })],
   // Creates a self-signed certificate for every name this Pi answers to, then exits so systemd restarts the service on HTTPS.
   ['security:tlsEnable', (ctx) => {
     if (tls) return { ok: true, already: true, port };
+    if (proxied(ctx.req)) throw new Error('Requests reach Linewatch through a reverse proxy on this machine (Caddy). HTTPS belongs in the proxy; turning it on here would break the proxy connection.');
     if (!hasOpenssl()) throw new Error('openssl is not installed on this server (sudo apt install openssl)');
     fs.mkdirSync(tlsDir, { recursive: true, mode: 0o700 });
     const isIp = (h) => /^\d+(\.\d+){3}$/.test(h);
@@ -136,7 +137,7 @@ const webHandlers = new Map([
   ['security:deleteUser', (ctx, name) => sec.deleteUser(name, ctx.ip, ctx.session.user)],
   ['prefs:get', (ctx) => sec.getPrefs(ctx.session ? ctx.session.user : null)],
   ['prefs:set', (ctx, patch) => { if (!ctx.session) throw new Error('Sign in to save preferences'); return sec.setPrefs(ctx.session.user, patch); }],
-  ['status:info', (ctx) => { const key = sec.statusKey(false, ctx.ip, ctx.session && ctx.session.user); const host = ctx.req && ctx.req.headers.host ? ctx.req.headers.host : `${os.hostname()}.local:${port}`; return { available: true, url: `${tls ? 'https' : 'http'}://${host}/api/status?key=${key}` }; }],
+  ['status:info', (ctx) => { const key = sec.statusKey(false, ctx.ip, ctx.session && ctx.session.user); const host = ctx.req && ctx.req.headers.host ? ctx.req.headers.host : `${os.hostname()}.local:${port}`; return { available: true, url: `${requestProto(ctx.req)}://${host}/api/status?key=${key}` }; }],
 ]);
 webHandlers.set('status:rotate', (ctx) => { sec.statusKey(true, ctx.ip, ctx.session.user); return webHandlers.get('status:info')(ctx); });
 const CTX_HANDLERS = new Set(webHandlers.keys());
@@ -146,16 +147,18 @@ const uaShort = (ua) => { const s = String(ua || ''); const b = /(Edg|Firefox|Ch
 const hasOpenssl = () => { try { return require('child_process').spawnSync('openssl', ['version'], { encoding: 'utf8', timeout: 5000 }).status === 0; } catch { return false; } };
 
 // Security posture checklist shown at the top of the Security tab.
-function posture() {
+function posture(req) {
   const st = sec.state;
   const checks = [];
   const add = (ok, name, detail, level = 'warn') => checks.push({ ok, name, detail, level: ok ? 'ok' : level });
+  const viaProxy = proxied(req), proxyHttps = viaProxy && requestProto(req) === 'https';
   const admins = Object.values(st.users).filter(u => u.role === 'admin').length;
   add(admins > 0, 'Admin account', admins ? `${admins} admin, ${Object.keys(st.users).length - admins} standard user(s); scrypt-hashed in web.json` : 'Run: sudo linewatch --set-password', 'bad');
   add(st.totp.enabled, 'Two-factor codes for admins', st.totp.enabled ? 'a phone code is required at admin sign-in' : 'optional: turn on below so a leaked admin password alone is not enough');
   add(st.lanOnly, 'LAN-only access', st.lanOnly ? 'connections from outside private address ranges are refused' : 'off: any address that can reach the port may try to sign in');
   add(!st.guestEnabled, 'Guest access', st.guestEnabled ? 'on: anyone on the LAN sees the dashboard and can run the browser speed test' : 'off: every page needs an account');
-  add(!!tls, 'HTTPS', tls ? `serving TLS on port ${port} from <data>/tls` : 'plain HTTP: fine on a trusted LAN; turn it on below');
+  add(!!tls || proxyHttps, 'HTTPS', tls ? `serving TLS on port ${port} from <data>/tls` : proxyHttps ? 'terminated by the reverse proxy in front of Linewatch (Caddy); leave the switch below off' : viaProxy ? 'the reverse proxy passes plain HTTP; give its site block a tls directive rather than turning HTTPS on here' : 'plain HTTP: fine on a trusted LAN; turn it on below');
+  if (viaProxy) add(true, 'Reverse proxy', 'requests arrive through a proxy on this machine; client addresses are read from X-Forwarded-For (trusted from loopback only)');
   add(process.getuid ? process.getuid() !== 0 : true, 'Not running as root', process.getuid && process.getuid() === 0 ? 'the service runs as root; use the installer\'s linewatch user' : 'service user has no shell and no sudo', 'bad');
   try { const m = fs.statSync(path.join(dataDir, 'web.json')).mode & 0o777; add(process.platform === 'win32' || m === 0o600, 'Secrets file permissions', `web.json mode ${m.toString(8)}`); } catch { /* none */ }
   try { const m = fs.statSync(path.join(dataDir, 'settings.json')).mode & 0o777; add(process.platform === 'win32' || m === 0o600, 'Settings file permissions', `settings.json holds the UniFi API key; mode ${m.toString(8)}`); } catch { /* none */ }
@@ -174,7 +177,14 @@ const SEC_HEADERS = {
 };
 const json = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
 const readBody = (req) => new Promise((resolve, reject) => { let s = ''; req.on('data', d => { s += d; if (s.length > 4 * 1024 * 1024) { reject(new Error('body too large')); req.destroy(); } }); req.on('end', () => resolve(s)); req.on('error', reject); });
-const clientIp = (req) => String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+// Behind a reverse proxy on this machine (Caddy on the Pi), every socket is loopback; the real address
+// and scheme arrive in X-Forwarded-For / X-Forwarded-Proto. Those headers are trusted only when the
+// connection itself comes from loopback, so nothing on the LAN can forge them.
+const socketIp = (req) => String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+const isLoopback = (ip) => ip === '127.0.0.1' || ip === '::1';
+const proxied = (req) => !!req && isLoopback(socketIp(req)) && !!req.headers['x-forwarded-for'];
+const clientIp = (req) => { const s = socketIp(req); if (!isLoopback(s)) return s; const f = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim().replace(/^::ffff:/, ''); return f || s; };
+const requestProto = (req) => (tls ? 'https' : proxied(req) && /^https$/i.test(String(req.headers['x-forwarded-proto'] || '')) ? 'https' : 'http');
 const roleOf = (req) => { const session = sec.sessionOf(req.headers.cookie); return { session, role: session ? session.role : (sec.guestEnabled() ? 'guest' : null) }; };
 
 // ---- browser speed test ----------------------------------------------------------------------

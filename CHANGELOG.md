@@ -6,6 +6,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-09-25
+
+### Added
+
+- Reverse-proxy awareness for the Caddy layout on the Pi. When a connection arrives from loopback with `X-Forwarded-For`, the client address and scheme are taken from the proxy headers (never from a LAN connection), so LAN-only checks, sign-in lockouts, the audit log and the sessions list work per client again. The Security page reports HTTPS as handled by the proxy, hides the Turn-on-HTTPS button (turning it on would break the proxy), and the Home Assistant URL uses the proxy's scheme and name.
+- docs/RASPBERRY-PI.md: the Caddy site block and the five steps for a new `.home` name on this network.
+
 ## [0.2.0] - 2026-09-25
 
 ### Added

@@ -80,6 +80,51 @@ This installs the latest verified release and restarts the service. Your data in
 A gigabit test saturates the Pi's network port. Under Settings → Speed tests, set quiet hours that
 cover MediaLedger's nightly scan.
 
+## Behind Caddy (this network's layout)
+
+On this Pi (`aether`) Caddy owns ports 80 and 443 and routes by name, with `tls internal` so its own
+CA issues certificates for every `.home` name. Linewatch stays on plain HTTP on 8081 and Caddy
+proxies to it. Adding Linewatch is the usual five steps:
+
+1. Install Linewatch on port 8081 (above). Leave its own HTTPS switch **off**: Caddy terminates
+   TLS, and Linewatch would otherwise break the proxy connection (the Security page hides the
+   switch when it sees the proxy).
+2. Add a site block and reload Caddy. Both schemes are listed so phones without the Caddy root
+   certificate can still open the guest speed test over plain http:
+
+   ```bash
+   sudo tee -a /etc/caddy/Caddyfile >/dev/null <<'EOF'
+
+   http://linewatch.home, https://linewatch.home {
+       tls internal
+       encode zstd gzip
+       reverse_proxy 127.0.0.1:8081 {
+           flush_interval -1
+           transport http {
+               read_timeout 0
+               write_timeout 0
+           }
+       }
+   }
+   EOF
+   sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+   ```
+
+   `flush_interval -1` keeps the live event stream and the browser speed test flowing instead of
+   being buffered; the zero timeouts let a gigabyte speed test or a large export finish.
+3. UniFi Network → Settings → Policy Table → DNS Records: Host (A) `linewatch.home` → `192.168.1.203`.
+4. On a PC with NordVPN, add `192.168.1.203  linewatch.home` to
+   `C:\Windows\System32\drivers\etc\hosts` (elevated editor). Phones use the router's DNS and need nothing.
+5. Open `https://linewatch.home`. The browser trusts it once Caddy's root certificate is installed
+   (already done on the PC; the file on the Pi is
+   `/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt`).
+
+Behind the proxy every connection reaches Linewatch from 127.0.0.1, so Linewatch reads the real
+client address from `X-Forwarded-For` and the scheme from `X-Forwarded-Proto`, but only when the
+connection itself comes from loopback. LAN-only checks, sign-in lockouts, the audit log and the
+Home Assistant URL all use the forwarded values. The syslog receiver (UDP 5514) and the iperf3
+server (5201) are reached directly by port, not through Caddy.
+
 ## What Linewatch watches without any setup
 
 Once the API key is in, everything below runs on its own:

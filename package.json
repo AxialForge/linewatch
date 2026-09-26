@@ -1,7 +1,7 @@
 {
   "name": "linewatch",
   "productName": "Linewatch",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Self-hosted network logger for a UniFi home network: UDM Pro health, clients, addresses, switch ports, Wi-Fi radios, configuration changes, latency and DNS probes, data usage, events and syslog, gigabit speed tests, nightly NAS copies, an editable dashboard. Runs on a Raspberry Pi next to MediaLedger.",
   "main": "src/server/server.js",
   "author": "AxialForge",

@@ -124,10 +124,18 @@ merges it with the UniFi log, client, device, internet and speed events for the 
 
 ## Gotchas / constraints
 
-- **Cookies ignore the port.** MediaLedger (`:80`) and Linewatch (`:8081`) share the Pi's
-  hostname, so they share one cookie jar. Linewatch's session cookie is `lw_session`. With
-  MediaLedger's `ml_session` name, signing in to one app would sign you out of the other.
-  `service.test.js` guards the name.
+- **Cookies ignore the port.** MediaLedger (`:8080`) and Linewatch (`:8081`) share the Pi's
+  hostname when opened by IP, so they share one cookie jar. Linewatch's session cookie is
+  `lw_session`. With MediaLedger's `ml_session` name, signing in to one app would sign you out of
+  the other. `service.test.js` guards the name. (Through Caddy the apps have different `.home`
+  names, but the IP path still exists.)
+- **Behind Caddy every socket is 127.0.0.1.** Since 2026-09-25 the Pi (`aether`) runs Caddy on
+  80/443 with `tls internal` and proxies `linewatch.home` → 127.0.0.1:8081. `clientIp()` in
+  server.js takes `X-Forwarded-For` / `X-Forwarded-Proto` only when the socket is loopback, so
+  lockouts, the audit log and the LAN-only rule see real clients while nothing on the LAN can forge
+  the headers. Never turn Linewatch's own HTTPS on behind the proxy (the handler refuses when it
+  sees the proxy); MediaLedger had to move its TLS files aside for the same reason. The Caddy site
+  block is in docs/RASPBERRY-PI.md; it needs `flush_interval -1` for SSE and the browser speed test.
 - **The API key works on the classic and v2 endpoints, not only the integration API.** On UniFi OS
   (Network 10.6, UDM Pro) `X-API-KEY` is accepted on `/proxy/network/api/s/default/{stat,rest}/*`,
   `cmd/devmgr`, `stat/report/*` and `/proxy/network/v2/api/site/default/*`. That's where the useful
