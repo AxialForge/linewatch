@@ -1,10 +1,12 @@
-<p align="center"><img src="docs/logo.png" width="96" alt="Linewatch logo"></p>
-
 # Linewatch
 
-A self-hosted network logger for a UniFi home network. It runs on a Raspberry Pi next to MediaLedger.
+<img src="docs/images/icon.png" width="96" align="right" alt="Linewatch icon">
 
-Linewatch polls a UDM Pro's local API every 30 seconds and keeps a record of:
+Linewatch is **a self-hosted network logger for a UniFi home network**. It runs on a Raspberry Pi next to MediaLedger, polls a UDM Pro's local API every 30 seconds, and keeps a full record of your internet health, clients, network gear and every configuration change on the console.
+
+**[Website](https://axialforge.github.io/linewatch/)** · **[Download the latest version](https://github.com/AxialForge/linewatch/releases/latest)** · [Releases](https://github.com/AxialForge/linewatch/releases) · [Setup guide](docs/RASPBERRY-PI.md)
+
+It keeps a record of:
 
 - internet health: up/down, throughput, latency, outages, the public address and the ISP gateway
 - every client that joins, leaves, moves between access points or shows up for the first time

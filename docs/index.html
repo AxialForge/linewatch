@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Linewatch: a self-hosted network logger for UniFi</title>
+<meta name="description" content="Linewatch is a free, open-source network logger for a UniFi home network. It runs on a Raspberry Pi, records internet health, clients, configuration changes and speed tests, and copies everything to your NAS every night.">
+<link rel="icon" href="images/icon.png">
+<link rel="stylesheet" href="assets/site.css?v=0.2.1">
+</head>
+<body>
+
+<header class="top">
+  <div class="in">
+    <a class="brand" href="./"><img src="images/icon.png" alt="">Linewatch</a>
+    <nav aria-label="Site">
+      <a href="#features">Features</a>
+      <a href="#how" class="opt">How it works</a>
+      <a href="#install">Install</a>
+      <a href="releases.html">Releases</a>
+      <a href="https://github.com/AxialForge/linewatch">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="hero">
+  <div class="in">
+    <div>
+      <h1>A flight recorder for your home network.</h1>
+      <p class="lede">Linewatch polls your UniFi console every 30 seconds and keeps a record: internet health and outages, every client that comes and goes, every configuration change, and real gigabit speed tests. It runs on a Raspberry Pi and writes everything to your NAS every night.</p>
+      <div class="cta">
+        <a class="btn pri" href="https://github.com/AxialForge/linewatch/releases/latest">Get Linewatch 0.2.1</a>
+        <a class="btn ghost" href="#install">How to install</a>
+      </div>
+      <p class="meta">Free and open source (MIT) · Raspberry Pi or any Debian Linux · UniFi OS console · <a href="releases.html" style="color:#fff">All versions</a></p>
+    </div>
+    <img class="heroicon" src="images/hero-icon.png" alt="Linewatch icon">
+  </div>
+</section>
+
+<section class="band" id="features">
+  <div class="in">
+    <span class="tag">Features</span>
+    <h2>What Linewatch records</h2>
+    <p class="lede">Everything the UniFi app shows you right now, kept as history you can look back through and download.</p>
+    <div class="grid g3">
+<div class="card"><h3>Internet health</h3><p>Up or down, throughput, latency, outages, the public address and the ISP gateway.</p></div>
+<div class="card"><h3>Every client</h3><p>Who joins, leaves, moves between access points or shows up for the first time, and every address each device has used.</p></div>
+<div class="card"><h3>Configuration changes</h3><p>Networks, Wi-Fi, firewall zones and policies, port forwards, routes, traffic rules, DNS records and device settings, with the fields that changed.</p></div>
+<div class="card"><h3>The gear</h3><p>Every switch port (link, speed, PoE, errors) and every Wi-Fi radio (channel, width, utilisation).</p></div>
+<div class="card"><h3>DHCP and DNS</h3><p>Pool usage, fixed addresses and lease expiry. DNS lookups through each resolver, with the console's static records checked against their answers.</p></div>
+<div class="card"><h3>Reachability from the Pi</h3><p>Ping, TCP and HTTP probes to targets you choose, measured from inside your network.</p></div>
+<div class="card"><h3>Data usage</h3><p>Per day and per client, copied from the console's own counters and kept for good.</p></div>
+<div class="card"><h3>Speed tests, four ways</h3><p>From the UDM Pro, from the Pi, from any browser, and with iperf3 on the LAN, so a gigabit line can actually be measured.</p></div>
+<div class="card"><h3>Your dashboard</h3><p>A grid of cards you arrange yourself, CSV downloads of any data set for any date range, and the console's own system log.</p></div>
+</div>
+
+  </div>
+</section>
+
+<section class="band alt" id="how">
+  <div class="in">
+    <span class="tag">How it works</span>
+    <h2>What happens behind the scenes</h2>
+    <p class="lede">Linewatch only reads. Here is all of it, in plain words.</p>
+    <div class="grid g2">
+<div class="card"><h3>It reads the local API</h3><p>Linewatch talks to your console's local API with an API key you create in UniFi (Settings → Control Plane → Integrations). It never changes anything on the console.</p></div>
+<div class="card"><h3>No Ubiquiti cloud</h3><p>It doesn't talk to Ubiquiti's cloud. The only outside connections are the speed tests, the probe targets you configure and the update check.</p></div>
+<div class="card"><h3>Nightly copy to the NAS</h3><p>Everything is written to a NAS share every night, so the history survives the Pi.</p></div>
+<div class="card"><h3>No dependencies</h3><p>Plain Node 22.5+ with its built-in SQLite. There's nothing to <code>npm install</code>.</p></div>
+<div class="card"><h3>Its own corner of the Pi</h3><p>A <code>linewatch</code> service user, its own data folder in <code>/var/lib/linewatch</code>, its own port (8081) and NAS mount. It sits happily beside MediaLedger.</p></div>
+<div class="card"><h3>Home Assistant</h3><p>The Pi guide includes a Home Assistant sensor package.</p></div>
+</div>
+
+  </div>
+</section>
+
+<section class="band" id="install">
+  <div class="in">
+    <span class="tag">Install</span>
+    <h2>Install on a Raspberry Pi</h2>
+    <div class="grid g2">
+<div>
+<h3>Before you start</h3>
+<ol class="steps">
+  <li>A Raspberry Pi 4 (or any Debian-family Linux box), ideally wired, with Node 22.5 or newer.</li>
+  <li>A UniFi OS console (tested with a UDM Pro on Network 10.6) and an API key from <strong>Settings → Control Plane → Integrations</strong>.</li>
+  <li>A NAS share the Pi can write to.</li>
+</ol>
+<h3>Install</h3>
+<pre><code>curl -fsSL https://raw.githubusercontent.com/AxialForge/linewatch/main/server/install.sh -o linewatch-install.sh
+sudo bash linewatch-install.sh</code></pre>
+<p>Save it as <code>linewatch-install.sh</code>, not <code>install.sh</code>: other AxialForge apps ship an installer with the same name. The installer adds <code>librespeed-cli</code> and <code>iperf3</code> for the Pi and LAN speed tests.</p>
+<p>Then open <code>http://&lt;your-pi&gt;:8081</code>.</p>
+</div>
+<div>
+<h3>Run from source</h3>
+<pre><code>npm run dev    # port 8081, data in ./.devdata
+node src/server/server.js --data=.devdata --set-password
+npm test</code></pre>
+<p>Full guide, including the Home Assistant package: <a href="https://github.com/AxialForge/linewatch/blob/main/docs/RASPBERRY-PI.md">Linewatch on a Raspberry Pi</a>.</p>
+</div>
+</div>
+
+  </div>
+</section>
+
+<section class="band alt" id="faq">
+  <div class="in">
+    <span class="tag">Questions</span>
+    <h2>Questions</h2>
+    <details><summary>Is Linewatch free?</summary><p>Yes. Free and open source under the MIT licence.</p></details>
+<details><summary>Does it replace the UniFi app?</summary><p>No. It keeps the history the UniFi app doesn't, and never changes anything on the console.</p></details>
+<details><summary>Which consoles does it work with?</summary><p>UniFi OS consoles with the local Integrations API. It's tested with a UDM Pro on Network 10.6.</p></details>
+<details><summary>Why run speed tests from four places?</summary><p>Each one measures a different link. The console tests the internet line, the Pi tests the LAN path, a browser tests your device and Wi-Fi, and iperf3 tests the LAN alone.</p></details>
+<details><summary>Where do I report a problem?</summary><p>Open an issue on <a href="https://github.com/AxialForge/linewatch/issues">GitHub</a>.</p></details>
+
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="in">
+    <span>Linewatch · MIT licence · © 2026 AxialForge</span>
+    <a href="releases.html">Releases</a>
+    <a href="https://github.com/AxialForge/linewatch">Source code</a>
+    <a href="https://github.com/AxialForge/linewatch/blob/main/docs/RASPBERRY-PI.md">Pi guide</a>
+    <a href="https://github.com/AxialForge/linewatch/blob/main/CHANGELOG.md">Changelog</a>
+    <a href="https://github.com/AxialForge/linewatch/issues">Report a problem</a>
+    <span class="r">This site uses no cookies, trackers or outside fonts.</span>
+  </div>
+</footer>
+</body>
+</html>
